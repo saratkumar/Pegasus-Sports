@@ -304,6 +304,10 @@ class _ClassCard extends StatelessWidget {
 
 // ── Class form screen ─────────────────────────────────────────────────────────
 
+/// One session time in the form. [coach] is null when the session uses the
+/// class's main coach; set it to give just this time a different coach.
+typedef _Slot = ({TimeOfDay start, TimeOfDay end, String? coach});
+
 class _ClassFormScreen extends StatefulWidget {
   final ClassModel? existing;
 
@@ -339,12 +343,12 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
   // own start and end time. Each one is saved as its own class (same
   // details, its own duration), so every session books, fills and cancels
   // independently.
-  final List<({TimeOfDay start, TimeOfDay end})> _extraSlots = [];
+  final List<_Slot> _extraSlots = [];
   // New weekly classes only: "Different times on different days" — each
   // selected day gets its own list of sessions (e.g. Monday 1–2pm and
   // 2–3pm, Tuesday 5–6pm and 9–10pm) instead of one shared set of times.
   bool _perDayTimes = false;
-  final Map<String, List<({TimeOfDay start, TimeOfDay end})>> _daySlots = {};
+  final Map<String, List<_Slot>> _daySlots = {};
   bool _isActive = true;
   bool _saving = false;
   bool _loadingData = true;
@@ -559,9 +563,9 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
     setState(() {
       _perDayTimes = on;
       if (!on) return;
-      final shared = <({TimeOfDay start, TimeOfDay end})>[
+      final shared = <_Slot>[
         if (_startTimeOfDay != null && _endTimeOfDay != null)
-          (start: _startTimeOfDay!, end: _endTimeOfDay!),
+          (start: _startTimeOfDay!, end: _endTimeOfDay!, coach: null),
         ..._extraSlots,
       ];
       for (final day in _orderedSelectedDays) {
@@ -598,9 +602,92 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
     }
     setState(() {
       slots
-        ..add((start: start, end: end))
+        ..add((start: start, end: end, coach: null))
         ..sort((a, b) => _toMinutes(a.start).compareTo(_toMinutes(b.start)));
     });
+  }
+
+  /// The coach a slot will actually get.
+  String _slotCoach(_Slot slot) => slot.coach ?? (_selectedCoach ?? '');
+
+  /// One session time: the time on the left, its own coach dropdown on the
+  /// right ("Class coach" = whatever the main Coach field says), and a
+  /// remove button.
+  Widget _slotRow(_Slot slot,
+      {required ValueChanged<_Slot> onChanged,
+      required VoidCallback onDeleted}) {
+    final names =
+        _coaches.map((c) => c.name).where((n) => n.isNotEmpty).toList();
+    if (slot.coach != null && !names.contains(slot.coach)) {
+      names.insert(0, slot.coach!);
+    }
+    final main = _selectedCoach ?? '';
+    const sameAs = '\u0000class';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+            color: slot.coach != null
+                ? AppColors.primary.withValues(alpha: 0.5)
+                : AppColors.divider),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 128,
+            child: Text(
+              '${_formatTimeOfDay(slot.start)} – ${_formatTimeOfDay(slot.end)}',
+              style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary),
+            ),
+          ),
+          const Icon(Icons.person_outline,
+              size: 16, color: AppColors.textMuted),
+          const SizedBox(width: 4),
+          Expanded(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                isDense: true,
+                value: slot.coach ?? sameAs,
+                style:
+                    const TextStyle(fontSize: 13, color: AppColors.textPrimary),
+                items: [
+                  DropdownMenuItem(
+                    value: sameAs,
+                    child: Text(
+                        main.isEmpty ? 'Class coach' : 'Class coach ($main)',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.textSecondary)),
+                  ),
+                  for (final n in names)
+                    DropdownMenuItem(
+                      value: n,
+                      child: Text(n, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (v) {
+                  if (v == null) return;
+                  final coach = (v == sameAs || v == main) ? null : v;
+                  onChanged((start: slot.start, end: slot.end, coach: coach));
+                },
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Remove this time',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: onDeleted,
+          ),
+        ],
+      ),
+    );
   }
 
   /// Picks a start time, then an end time, for one more session.
@@ -632,7 +719,7 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
     }
     setState(() {
       _extraSlots
-        ..add((start: start, end: end))
+        ..add((start: start, end: end, coach: null))
         ..sort((a, b) => _toMinutes(a.start).compareTo(_toMinutes(b.start)));
     });
   }
@@ -778,12 +865,13 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
             '${_specificDate!.day.toString().padLeft(2, '0')}'
         : null;
 
-    ClassModel buildClass(String startTime, String duration, {String? day}) =>
+    ClassModel buildClass(String startTime, String duration,
+            {String? day, String? coach}) =>
         ClassModel(
           id: widget.existing?.id,
           day: day ?? dayValue,
           mode: _mode.text.trim(),
-          coach: coachName,
+          coach: coach ?? coachName,
           location: locationLabel,
           facilityId: _selectedFacilityId,
           groupSize: _groupSize.text.trim(),
@@ -803,13 +891,27 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
     // running both days), so each session still books and fills on its own.
     final perDayClasses = <ClassModel>[];
     if (perDay) {
-      final byTime =
-          <String, ({TimeOfDay start, TimeOfDay end, List<String> days})>{};
+      // The same time with a different coach on another day stays separate.
+      final byTime = <String,
+          ({
+        TimeOfDay start,
+        TimeOfDay end,
+        String coach,
+        List<String> days
+      })>{};
       for (final day in _orderedSelectedDays) {
         for (final slot in _daySlots[day]!) {
-          final key = '${_toMinutes(slot.start)}-${_toMinutes(slot.end)}';
+          final coach = _slotCoach(slot);
+          final key = '${_toMinutes(slot.start)}-${_toMinutes(slot.end)}'
+              '-${coach.toLowerCase()}';
           byTime.putIfAbsent(
-              key, () => (start: slot.start, end: slot.end, days: <String>[]));
+              key,
+              () => (
+                    start: slot.start,
+                    end: slot.end,
+                    coach: coach,
+                    days: <String>[]
+                  ));
           byTime[key]!.days.add(day);
         }
       }
@@ -820,6 +922,7 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
           _formatTimeOfDay(g.start),
           _formatDurationMinutes(_minutesBetween(g.start, g.end)),
           day: g.days.join(','),
+          coach: g.coach,
         ));
       }
     }
@@ -832,8 +935,6 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
     try {
       final isEdit = widget.existing?.id != null;
       final oldCoach = widget.existing?.coach ?? '';
-      final coachChanged =
-          isEdit && oldCoach != coachName && oldCoach.isNotEmpty;
 
       if (_sessionOnly) {
         await ClassRescheduleService.editSession(
@@ -862,10 +963,12 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
             extras.add(buildClass(
               _formatTimeOfDay(slot.start),
               _formatDurationMinutes(_minutesBetween(slot.start, slot.end)),
+              coach: _slotCoach(slot),
             ));
           }
         }
         await ClassService.updateClass(widget.existing!.id!, kept);
+        final coachChanged = oldCoach.isNotEmpty && oldCoach != kept.coach;
         // Never create a second copy of a slot this class already has —
         // saving the same form twice must not duplicate classes.
         final current = await ClassService.getClasses();
@@ -904,6 +1007,7 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
           await ClassService.createClass(buildClass(
             _formatTimeOfDay(slot.start),
             _formatDurationMinutes(_minutesBetween(slot.start, slot.end)),
+            coach: _slotCoach(slot),
           ));
         }
       }
@@ -919,8 +1023,7 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
                         'Class updated',
                         if (addedOnEdit > 0)
                           '$addedOnEdit new time slot${addedOnEdit == 1 ? '' : 's'} added',
-                        if (skippedOnEdit > 0)
-                          '$skippedOnEdit already existed',
+                        if (skippedOnEdit > 0) '$skippedOnEdit already existed',
                       ].join(' · ')
                     : created == 1
                         ? 'Class created'
@@ -1210,18 +1313,15 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
                   const Text('No times yet',
                       style: TextStyle(fontSize: 12, color: AppColors.error))
                 else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
+                  Column(
                     children: [
-                      for (final slot in _daySlots[day]!)
-                        InputChip(
-                          label: Text(
-                            '${_formatTimeOfDay(slot.start)} – ${_formatTimeOfDay(slot.end)}'
-                            ' · ${_formatDurationMinutes(_minutesBetween(slot.start, slot.end))}',
-                          ),
+                      for (final (i, slot) in _daySlots[day]!.indexed)
+                        _slotRow(
+                          slot,
+                          onChanged: (u) =>
+                              setState(() => _daySlots[day]![i] = u),
                           onDeleted: () =>
-                              setState(() => _daySlots[day]!.remove(slot)),
+                              setState(() => _daySlots[day]!.removeAt(i)),
                         ),
                     ],
                   ),
@@ -1234,9 +1334,10 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
             ),
           ),
         const Text(
-          'Each time is created as its own class, so members book each one '
-          'separately. The same time on several days becomes one class '
-          'running on those days.',
+          'Pick a coach next to any time that has a different coach. Each time '
+          'is created as its own class, so members book each one separately. '
+          'The same time and coach on several days becomes one class running '
+          'on those days.',
           style: TextStyle(fontSize: 11, color: AppColors.textMuted),
         ),
       ],
@@ -1279,17 +1380,13 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
             style: TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
+          Column(
             children: [
-              for (final slot in _extraSlots)
-                InputChip(
-                  label: Text(
-                    '${_formatTimeOfDay(slot.start)} – ${_formatTimeOfDay(slot.end)}'
-                    ' · ${_formatDurationMinutes(_minutesBetween(slot.start, slot.end))}',
-                  ),
-                  onDeleted: () => setState(() => _extraSlots.remove(slot)),
+              for (final (i, slot) in _extraSlots.indexed)
+                _slotRow(
+                  slot,
+                  onChanged: (u) => setState(() => _extraSlots[i] = u),
+                  onDeleted: () => setState(() => _extraSlots.removeAt(i)),
                 ),
             ],
           ),
@@ -1301,7 +1398,9 @@ class _ClassFormScreenState extends State<_ClassFormScreen> {
         ),
         if (_extraSlots.isNotEmpty)
           const Text(
-            'Each time slot is created as its own class, so members book each one separately.',
+            'Pick a coach next to any time slot that has a different coach. '
+            'Each time slot is created as its own class, so members book each '
+            'one separately.',
             style: TextStyle(fontSize: 11, color: AppColors.textMuted),
           ),
       ],
