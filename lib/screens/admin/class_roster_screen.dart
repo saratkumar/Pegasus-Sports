@@ -17,6 +17,7 @@ import '../../widgets/junior_info_sheet.dart';
 import '../../widgets/session_admin_actions.dart';
 import '../../widgets/timeline_range_selector.dart' show formatWithWeekday;
 import 'class_management_screen.dart' show openClassForm;
+import '../../widgets/attendance_sheet.dart';
 
 /// Google Calendar/Outlook-style month (default) or week view of scheduled
 /// classes. Day markers come from the recurring ClassModel templates
@@ -544,6 +545,14 @@ class _ClassRosterScreenState extends State<ClassRosterScreen> {
                     className: _groups[i].className,
                     date: _selectedDay,
                   ),
+                  onAttendance: () => showAttendanceSheet(
+                    context,
+                    classId: _groups[i].classId,
+                    className: _groups[i].className,
+                    sessionTime: _groups[i].sessionTime,
+                    date: _selectedDay,
+                    markedByRole: 'admin',
+                  ),
                 ),
               ),
             ),
@@ -583,12 +592,14 @@ class _GroupCard extends StatelessWidget {
   final _ClassGroup group;
   final VoidCallback? onBookForClient;
   final VoidCallback onShowJuniors;
+  final VoidCallback onAttendance;
   final VoidCallback? onManage;
   final VoidCallback? onEdit;
   const _GroupCard({
     required this.group,
     this.onBookForClient,
     required this.onShowJuniors,
+    required this.onAttendance,
     this.onManage,
     this.onEdit,
   });
@@ -657,6 +668,11 @@ class _GroupCard extends StatelessWidget {
                       icon: const Icon(Icons.person_add_alt_1, size: 16),
                       label: const Text('Book for Client'),
                     ),
+                  TextButton.icon(
+                    onPressed: onAttendance,
+                    icon: const Icon(Icons.fact_check_outlined, size: 16),
+                    label: const Text('Attendance'),
+                  ),
                   TextButton.icon(
                     onPressed: onShowJuniors,
                     icon: const Icon(Icons.medical_information_outlined,

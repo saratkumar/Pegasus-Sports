@@ -6,6 +6,7 @@ import '../../services/class_service.dart';
 import '../../services/user_service.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/time_utils.dart';
+import '../../widgets/attendance_sheet.dart';
 
 class TrainerHistoryScreen extends StatefulWidget {
   const TrainerHistoryScreen({super.key});
@@ -20,7 +21,13 @@ class _TrainerHistoryScreenState extends State<TrainerHistoryScreen> {
   bool _loading = true;
 
   static const _dayNames = [
-    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
   ];
 
   @override
@@ -48,7 +55,8 @@ class _TrainerHistoryScreenState extends State<TrainerHistoryScreen> {
         final date = DateTime(today.year, today.month, today.day)
             .subtract(Duration(days: i));
         for (final cls in allClasses) {
-          if (cls.coach.trim().toLowerCase() != name.trim().toLowerCase()) continue;
+          if (cls.coach.trim().toLowerCase() != name.trim().toLowerCase())
+            continue;
           if (_matchesDate(cls, date)) {
             // A once-off class deactivated by admin cancel = cancelled session
             final isCancelled = cls.isCancelledOn(date) ||
@@ -95,7 +103,9 @@ class _TrainerHistoryScreenState extends State<TrainerHistoryScreen> {
         try {
           final d = DateTime(
               int.parse(parts![0]), int.parse(parts[1]), int.parse(parts[2]));
-          return d.year == date.year && d.month == date.month && d.day == date.day;
+          return d.year == date.year &&
+              d.month == date.month &&
+              d.day == date.day;
         } catch (_) {
           return false;
         }
@@ -116,10 +126,25 @@ class _TrainerHistoryScreenState extends State<TrainerHistoryScreen> {
   }
 
   String _fmt(DateTime d) {
-    const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const m = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ];
     final today = DateTime.now();
     final yesterday = today.subtract(const Duration(days: 1));
-    if (d.year == yesterday.year && d.month == yesterday.month && d.day == yesterday.day) {
+    if (d.year == yesterday.year &&
+        d.month == yesterday.month &&
+        d.day == yesterday.day) {
       return 'Yesterday';
     }
     return '${_dayNames[d.weekday - 1]}, ${d.day} ${m[d.month - 1]}';
@@ -129,7 +154,8 @@ class _TrainerHistoryScreenState extends State<TrainerHistoryScreen> {
   Widget build(BuildContext context) {
     if (_loading) {
       return const Scaffold(
-          body: Center(child: CircularProgressIndicator(color: AppColors.primary)));
+          body: Center(
+              child: CircularProgressIndicator(color: AppColors.primary)));
     }
 
     if (_sessions.isEmpty) {
@@ -144,7 +170,8 @@ class _TrainerHistoryScreenState extends State<TrainerHistoryScreen> {
                 _trainerName.isEmpty
                     ? 'Profile name not set'
                     : 'No sessions in the past 60 days',
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 15),
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 15),
               ),
             ],
           ),
@@ -162,6 +189,8 @@ class _TrainerHistoryScreenState extends State<TrainerHistoryScreen> {
           itemBuilder: (_, i) => _SessionCard(
             session: _sessions[i],
             fmt: _fmt,
+            // Rebuild the card (and its count) after marking.
+            onMarked: () => setState(() {}),
           ),
         ),
       ),
@@ -173,7 +202,8 @@ class _Session {
   final ClassModel cls;
   final DateTime date;
   final bool isCancelled;
-  const _Session({required this.cls, required this.date, this.isCancelled = false});
+  const _Session(
+      {required this.cls, required this.date, this.isCancelled = false});
 }
 
 // ── Session card ──────────────────────────────────────────────────────────────
@@ -181,7 +211,9 @@ class _Session {
 class _SessionCard extends StatelessWidget {
   final _Session session;
   final String Function(DateTime) fmt;
-  const _SessionCard({required this.session, required this.fmt});
+  final VoidCallback onMarked;
+  const _SessionCard(
+      {required this.session, required this.fmt, required this.onMarked});
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +221,7 @@ class _SessionCard extends StatelessWidget {
     final cancelled = session.isCancelled;
     final chipColor = cancelled ? AppColors.error : AppColors.primary;
 
-    return Container(
+    final card = Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -221,8 +253,20 @@ class _SessionCard extends StatelessWidget {
                       color: chipColor),
                 ),
                 Text(
-                  ['Jan','Feb','Mar','Apr','May','Jun',
-                   'Jul','Aug','Sep','Oct','Nov','Dec'][session.date.month - 1],
+                  [
+                    'Jan',
+                    'Feb',
+                    'Mar',
+                    'Apr',
+                    'May',
+                    'Jun',
+                    'Jul',
+                    'Aug',
+                    'Sep',
+                    'Oct',
+                    'Nov',
+                    'Dec'
+                  ][session.date.month - 1],
                   style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
@@ -269,10 +313,12 @@ class _SessionCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text('${cls.startTime} · ${cls.duration} · ${cls.location}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.textSecondary)),
                 const SizedBox(height: 3),
                 Text(fmt(session.date),
-                    style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                    style: const TextStyle(
+                        fontSize: 11, color: AppColors.textMuted)),
               ],
             ),
           ),
@@ -286,8 +332,7 @@ class _SessionCard extends StatelessWidget {
               ),
               child: const Column(
                 children: [
-                  Icon(Icons.cancel_outlined,
-                      size: 18, color: AppColors.error),
+                  Icon(Icons.cancel_outlined, size: 18, color: AppColors.error),
                   SizedBox(height: 2),
                   Text('cancelled',
                       style: TextStyle(fontSize: 9, color: AppColors.error)),
@@ -304,15 +349,26 @@ class _SessionCard extends StatelessWidget {
                 final start = DateTime(
                     session.date.year, session.date.month, session.date.day);
                 final end = start.add(const Duration(days: 1));
-                final count = snap.data?.docs.where((d) {
+                final booked = snap.data?.docs.where((d) {
                       final data = d.data() as Map<String, dynamic>;
-                      if (data['status'] == 'cancelled_by_trainer') return false;
+                      if (data['status'] == 'cancelled_by_trainer')
+                        return false;
                       final bd = data['bookingDate'];
                       if (bd == null) return false;
                       final dt = (bd as Timestamp).toDate();
                       return !dt.isBefore(start) && dt.isBefore(end);
-                    }).length ??
-                    0;
+                    }).toList() ??
+                    const [];
+                final count = booked
+                    .where((d) =>
+                        (d.data() as Map<String, dynamic>)['attendance'] ==
+                        'attended')
+                    .length;
+                final unmarked = booked
+                    .where((d) =>
+                        (d.data() as Map<String, dynamic>)['attendance'] ==
+                        null)
+                    .length;
                 return Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -334,13 +390,21 @@ class _SessionCard extends StatelessWidget {
                                 : AppColors.textMuted),
                       ),
                       Text(
-                        'attended',
+                        'of ${booked.length} came',
                         style: TextStyle(
                             fontSize: 9,
                             color: count > 0
                                 ? const Color(0xFF00D4AA)
                                 : AppColors.textMuted),
                       ),
+                      if (unmarked > 0)
+                        Text(
+                          '$unmarked to mark',
+                          style: const TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.warning),
+                        ),
                     ],
                   ),
                 );
@@ -348,6 +412,20 @@ class _SessionCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+    if (cancelled) return card;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () async {
+        await showAttendanceSheet(context,
+            classId: cls.effectiveId,
+            className: cls.mode,
+            sessionTime: cls.startTime,
+            date: session.date,
+            markedByRole: 'trainer');
+        onMarked();
+      },
+      child: card,
     );
   }
 }

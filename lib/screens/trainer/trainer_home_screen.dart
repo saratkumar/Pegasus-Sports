@@ -14,6 +14,7 @@ import '../../services/notifications.dart';
 import '../../services/request_notification_service.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/app_toast.dart';
+import '../../widgets/attendance_sheet.dart';
 import '../../widgets/junior_info_sheet.dart';
 import '../../utils/error_reporter.dart';
 import '../../utils/time_utils.dart';
@@ -32,7 +33,13 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
   bool _loading = true;
 
   static const _dayNames = [
-    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
   ];
 
   @override
@@ -55,14 +62,16 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
   }
 
   List<ClassModel> get _classesForDate => _allClasses.where((cls) {
-        if (cls.coach.trim().toLowerCase() != _trainerName.trim().toLowerCase()) {
+        if (cls.coach.trim().toLowerCase() !=
+            _trainerName.trim().toLowerCase()) {
           return false;
         }
         if (!cls.isActive) return false;
         if (cls.isCancelledOn(_selectedDate)) return false;
         return _matchesDate(cls, _selectedDate);
       }).toList()
-        ..sort((a, b) => _minutesOf(a.startTime).compareTo(_minutesOf(b.startTime)));
+        ..sort((a, b) =>
+            _minutesOf(a.startTime).compareTo(_minutesOf(b.startTime)));
 
   static int _minutesOf(String time) {
     final t = parseTimeString(time);
@@ -82,7 +91,9 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
         try {
           final d = DateTime(
               int.parse(parts![0]), int.parse(parts[1]), int.parse(parts[2]));
-          return d.year == date.year && d.month == date.month && d.day == date.day;
+          return d.year == date.year &&
+              d.month == date.month &&
+              d.day == date.day;
         } catch (_) {
           return false;
         }
@@ -123,7 +134,20 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
   }
 
   String _fmt(DateTime d) {
-    const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const m = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ];
     return '${d.day} ${m[d.month - 1]} ${d.year}';
   }
 
@@ -134,7 +158,8 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
         backgroundColor: AppColors.card,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text('Request Session Cancellation?',
-            style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+            style: TextStyle(
+                color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
         content: Text(
           'Send a cancellation request to admin for ${cls.mode} on ${_fmt(_selectedDate)}?\n\n'
           'Admin will approve the cancellation (clients refunded) or reassign another trainer.',
@@ -143,11 +168,13 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Back', style: TextStyle(color: AppColors.primary))),
+              child: const Text('Back',
+                  style: TextStyle(color: AppColors.primary))),
           ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
               style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.error, foregroundColor: Colors.white),
+                  backgroundColor: AppColors.error,
+                  foregroundColor: Colors.white),
               child: const Text('Send Request')),
         ],
       ),
@@ -161,19 +188,20 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
           '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
       await FirebaseFirestore.instance.collection('adminRequests').add(
-        AdminRequestModel(
-          type: 'session_cancel',
-          requestedBy: me.uid,
-          requestedByName:
-              _trainerName.isNotEmpty ? _trainerName : (me.displayName ?? me.email ?? ''),
-          classId: cls.effectiveId,
-          className: cls.mode,
-          sessionDate: dateStr,
-          amount: 0,
-          note: 'Trainer requested cancellation of ${cls.mode} on $dateStr',
-          createdAt: DateTime.now(),
-        ).toFirestore(),
-      );
+            AdminRequestModel(
+              type: 'session_cancel',
+              requestedBy: me.uid,
+              requestedByName: _trainerName.isNotEmpty
+                  ? _trainerName
+                  : (me.displayName ?? me.email ?? ''),
+              classId: cls.effectiveId,
+              className: cls.mode,
+              sessionDate: dateStr,
+              amount: 0,
+              note: 'Trainer requested cancellation of ${cls.mode} on $dateStr',
+              createdAt: DateTime.now(),
+            ).toFirestore(),
+          );
       unawaited(ConfigService.logActivityEvent(
         eventType: 'Session Cancel Requested',
         classId: cls.effectiveId,
@@ -198,7 +226,8 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
       ));
 
       if (mounted) {
-        AppToast.success(context, 'Cancellation request sent to admin for approval');
+        AppToast.success(
+            context, 'Cancellation request sent to admin for approval');
       }
     } catch (e, st) {
       if (mounted) {
@@ -206,7 +235,8 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
           context,
           e,
           st,
-          userMessage: 'Could not send the cancellation request. Please try again.',
+          userMessage:
+              'Could not send the cancellation request. Please try again.',
           reason: 'Trainer session cancellation request failed',
         );
       }
@@ -221,9 +251,11 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
         return StatefulBuilder(
           builder: (ctx, setS) => AlertDialog(
             backgroundColor: AppColors.card,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             title: const Text('Request Slot Increase',
-                style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+                style: TextStyle(
+                    color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -235,11 +267,14 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
                   children: [
                     IconButton(
                         icon: const Icon(Icons.remove_circle_outline),
-                        onPressed: slots > 1 ? () => setS(() => slots--) : null),
+                        onPressed:
+                            slots > 1 ? () => setS(() => slots--) : null),
                     Text('$slots extra',
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.w700)),
                     IconButton(
-                        icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
+                        icon: const Icon(Icons.add_circle_outline,
+                            color: AppColors.primary),
                         onPressed: () => setS(() => slots++)),
                   ],
                 ),
@@ -248,7 +283,8 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted))),
+                  child: const Text('Cancel',
+                      style: TextStyle(color: AppColors.textMuted))),
               ElevatedButton(
                   onPressed: () => Navigator.pop(ctx, slots),
                   child: const Text('Send Request')),
@@ -264,18 +300,18 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
     final dateStr =
         '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     await FirebaseFirestore.instance.collection('adminRequests').add(
-      AdminRequestModel(
-        type: 'slot_increase',
-        requestedBy: me.uid,
-        requestedByName: me.displayName ?? me.email ?? '',
-        classId: cls.effectiveId,
-        className: cls.mode,
-        sessionDate: dateStr,
-        amount: result,
-        note: 'Extra slots requested for ${cls.mode} on $dateStr',
-        createdAt: DateTime.now(),
-      ).toFirestore(),
-    );
+          AdminRequestModel(
+            type: 'slot_increase',
+            requestedBy: me.uid,
+            requestedByName: me.displayName ?? me.email ?? '',
+            classId: cls.effectiveId,
+            className: cls.mode,
+            sessionDate: dateStr,
+            amount: result,
+            note: 'Extra slots requested for ${cls.mode} on $dateStr',
+            createdAt: DateTime.now(),
+          ).toFirestore(),
+        );
     unawaited(ConfigService.logActivityEvent(
       eventType: 'Slot Increase Requested',
       classId: cls.effectiveId,
@@ -293,7 +329,8 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
       requesterName: me.displayName ?? me.email ?? '',
       summary: '$result extra slot(s) for ${cls.mode} on $dateStr',
     ));
-    if (mounted) AppToast.success(context, 'Slot increase request sent to admin');
+    if (mounted)
+      AppToast.success(context, 'Slot increase request sent to admin');
   }
 
   Future<void> _bookForClient(ClassModel cls) async {
@@ -318,15 +355,19 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: AppColors.card,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           title: const Text('No Credits',
-              style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
-          content: Text('${selected.name} has no credits. Request admin to add credits?',
+              style: TextStyle(
+                  color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+          content: Text(
+              '${selected.name} has no credits. Request admin to add credits?',
               style: const TextStyle(color: AppColors.textSecondary)),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted))),
+                child: const Text('Cancel',
+                    style: TextStyle(color: AppColors.textMuted))),
             ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
                 child: const Text('Request Credits')),
@@ -336,19 +377,19 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
       if (req == true) {
         final me = FirebaseAuth.instance.currentUser!;
         await FirebaseFirestore.instance.collection('adminRequests').add(
-          AdminRequestModel(
-            type: 'credit_request',
-            requestedBy: me.uid,
-            requestedByName: me.displayName ?? me.email ?? '',
-            targetUserId: selected.uid,
-            targetUserName: selected.name,
-            classId: cls.effectiveId,
-            className: cls.mode,
-            amount: 1,
-            note: 'Trainer booking on behalf of client',
-            createdAt: DateTime.now(),
-          ).toFirestore(),
-        );
+              AdminRequestModel(
+                type: 'credit_request',
+                requestedBy: me.uid,
+                requestedByName: me.displayName ?? me.email ?? '',
+                targetUserId: selected.uid,
+                targetUserName: selected.name,
+                classId: cls.effectiveId,
+                className: cls.mode,
+                amount: 1,
+                note: 'Trainer booking on behalf of client',
+                createdAt: DateTime.now(),
+              ).toFirestore(),
+            );
         unawaited(ConfigService.logActivityEvent(
           eventType: 'Credit Request Submitted',
           classId: cls.effectiveId,
@@ -368,7 +409,8 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
           summary: 'For client: ${selected.name} · ${cls.mode}',
         ));
         if (mounted) {
-          AppToast.success(context, 'Credit request sent to admin for ${selected.name}');
+          AppToast.success(
+              context, 'Credit request sent to admin for ${selected.name}');
         }
       }
       return;
@@ -406,14 +448,16 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
       bookedByRole: 'trainer',
       bookingId: bookingRef.id,
     ));
-    if (mounted) AppToast.success(context, '${cls.mode} booked for ${selected.name}');
+    if (mounted)
+      AppToast.success(context, '${cls.mode} booked for ${selected.name}');
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) {
       return const Scaffold(
-          body: Center(child: CircularProgressIndicator(color: AppColors.primary)));
+          body: Center(
+              child: CircularProgressIndicator(color: AppColors.primary)));
     }
 
     final classes = _classesForDate;
@@ -440,13 +484,15 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
                                 Text(
                                   'No sessions on ${_dayNames[_selectedDate.weekday - 1]}',
                                   style: const TextStyle(
-                                      color: AppColors.textSecondary, fontSize: 15),
+                                      color: AppColors.textSecondary,
+                                      fontSize: 15),
                                 ),
                                 const SizedBox(height: 8),
                                 if (_trainerName.isEmpty)
                                   const Text(
                                     'Profile name not set — contact admin',
-                                    style: TextStyle(fontSize: 12, color: AppColors.error),
+                                    style: TextStyle(
+                                        fontSize: 12, color: AppColors.error),
                                     textAlign: TextAlign.center,
                                   )
                                 else
@@ -454,7 +500,8 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
                                     'Showing classes where coach = "$_trainerName"\n'
                                     'Make sure this matches exactly in the Classes sheet.',
                                     style: const TextStyle(
-                                        fontSize: 12, color: AppColors.textMuted),
+                                        fontSize: 12,
+                                        color: AppColors.textMuted),
                                     textAlign: TextAlign.center,
                                   ),
                               ],
@@ -469,7 +516,8 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
                       itemBuilder: (_, i) => _TrainerClassCard(
                         cls: classes[i],
                         date: _selectedDate,
-                        getEnrollment: (id) => ClassService.getBookingCount(id, _selectedDate),
+                        getEnrollment: (id) =>
+                            ClassService.getBookingCount(id, _selectedDate),
                         onCancel: _cancelClass,
                         onSlotRequest: _requestSlotIncrease,
                         onBookForClient: _bookForClient,
@@ -507,7 +555,8 @@ class _DateBar extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.calendar_today, color: AppColors.primary, size: 18),
+              const Icon(Icons.calendar_today,
+                  color: AppColors.primary, size: 18),
               const SizedBox(width: 12),
               Text(fmt(date),
                   style: const TextStyle(
@@ -515,7 +564,8 @@ class _DateBar extends StatelessWidget {
                       fontSize: 15,
                       fontWeight: FontWeight.w600)),
               const Spacer(),
-              const Icon(Icons.keyboard_arrow_down, color: AppColors.textSecondary),
+              const Icon(Icons.keyboard_arrow_down,
+                  color: AppColors.textSecondary),
             ],
           ),
         ),
@@ -567,20 +617,24 @@ class _TrainerClassCard extends StatelessWidget {
                         color: AppColors.textPrimary)),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(cls.type,
                     style: const TextStyle(
-                        fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600)),
+                        fontSize: 11,
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w600)),
               ),
             ],
           ),
           const SizedBox(height: 8),
           _info(Icons.schedule, '${cls.startTime} · ${cls.duration}'),
-          _info(Icons.location_on_outlined, '${cls.location} · ${cls.detailLocation}'),
+          _info(Icons.location_on_outlined,
+              '${cls.location} · ${cls.detailLocation}'),
           const SizedBox(height: 12),
           FutureBuilder<List<int>>(
             future: Future.wait([
@@ -593,30 +647,36 @@ class _TrainerClassCard extends StatelessWidget {
               final full = capacity > 0 && enrolled >= capacity;
               return Row(
                 children: [
-                  const Icon(Icons.people_outline, size: 15, color: AppColors.textMuted),
+                  const Icon(Icons.people_outline,
+                      size: 15, color: AppColors.textMuted),
                   const SizedBox(width: 6),
                   Text('$enrolled / $capacity enrolled',
                       style: TextStyle(
                           fontSize: 13,
-                          color: full ? AppColors.error : AppColors.textSecondary,
+                          color:
+                              full ? AppColors.error : AppColors.textSecondary,
                           fontWeight: FontWeight.w600)),
                   if (full) ...[
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
                         color: AppColors.error.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Text('FULL',
                           style: TextStyle(
-                              fontSize: 10, color: AppColors.error, fontWeight: FontWeight.w700)),
+                              fontSize: 10,
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w700)),
                     ),
                   ],
                   if (waiting > 0) ...[
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFFAB40).withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(8),
@@ -637,13 +697,25 @@ class _TrainerClassCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _btn(Icons.person_add_outlined, 'Book for Client', AppColors.primary,
-                  () => onBookForClient(cls)),
-              _btn(Icons.add_box_outlined, 'More Slots', const Color(0xFF00D4AA),
-                  () => onSlotRequest(cls)),
+              _btn(
+                  Icons.fact_check_outlined,
+                  'Attendance',
+                  const Color(0xFF00B894),
+                  () => showAttendanceSheet(context,
+                      classId: cls.effectiveId,
+                      className: cls.mode,
+                      sessionTime: cls.startTime,
+                      date: date,
+                      markedByRole: 'trainer')),
+              _btn(Icons.person_add_outlined, 'Book for Client',
+                  AppColors.primary, () => onBookForClient(cls)),
+              _btn(Icons.add_box_outlined, 'More Slots',
+                  const Color(0xFF00D4AA), () => onSlotRequest(cls)),
               _btn(Icons.cancel_outlined, 'Cancel', AppColors.error,
                   () => onCancel(cls)),
-              _btn(Icons.medical_information_outlined, 'Juniors',
+              _btn(
+                  Icons.medical_information_outlined,
+                  'Juniors',
                   const Color(0xFF7C4DFF),
                   () => showSessionJuniorsSheet(context,
                       classId: cls.effectiveId,
@@ -664,7 +736,8 @@ class _TrainerClassCard extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
                 child: Text(text,
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary))),
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.textSecondary))),
           ],
         ),
       );
@@ -677,7 +750,8 @@ class _TrainerClassCard extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           side: BorderSide(color: color.withValues(alpha: 0.5)),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       );
 }
@@ -707,7 +781,8 @@ class _ClientPickerDialogState extends State<_ClientPickerDialog> {
       backgroundColor: AppColors.card,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       title: const Text('Select Client',
-          style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+          style: TextStyle(
+              color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: double.maxFinite,
         height: 350,
@@ -720,7 +795,8 @@ class _ClientPickerDialogState extends State<_ClientPickerDialog> {
                 prefixIcon: const Icon(Icons.search, size: 18),
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
             const SizedBox(height: 10),
@@ -733,12 +809,14 @@ class _ClientPickerDialogState extends State<_ClientPickerDialog> {
                     child: Text(
                       filtered[i].name.isNotEmpty ? filtered[i].name[0] : '?',
                       style: const TextStyle(
-                          color: AppColors.primary, fontWeight: FontWeight.w700),
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w700),
                     ),
                   ),
                   title: Text(filtered[i].name,
                       style: const TextStyle(
-                          fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary)),
                   subtitle: Text('${filtered[i].credits} credits',
                       style: const TextStyle(
                           fontSize: 12, color: AppColors.textSecondary)),
@@ -752,7 +830,8 @@ class _ClientPickerDialogState extends State<_ClientPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted)),
+          child: const Text('Cancel',
+              style: TextStyle(color: AppColors.textMuted)),
         ),
       ],
     );
