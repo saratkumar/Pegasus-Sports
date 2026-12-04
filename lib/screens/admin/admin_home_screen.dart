@@ -14,6 +14,7 @@ import 'plan_management_screen.dart';
 import 'trainer_profiles_screen.dart';
 import 'type_management_screen.dart';
 import 'activity_log_screen.dart';
+import '../../stats/screens/admin_stats_screen.dart';
 
 class AdminHomeScreen extends StatefulWidget {
   final UserModel? userModel;
@@ -80,6 +81,15 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         children: [
           _SectionHeader('Manage'),
           const SizedBox(height: 12),
+          _tile(
+            context,
+            icon: Icons.insights,
+            color: AppColors.primary,
+            title: 'Statistics',
+            subtitle: 'Attendance, fill rates, coaches and members',
+            page: const AdminStatsScreen(),
+          ),
+          const SizedBox(height: 10),
           _tile(
             context,
             icon: Icons.history,

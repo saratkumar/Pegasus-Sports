@@ -144,6 +144,9 @@ class _ClassRosterScreenState extends State<ClassRosterScreen> {
       'Cancelled by Trainer',
       'Session Cancelled by Admin',
       'Session Rescheduled by Admin',
+      // An admin taking one booking back off a class (e.g. added by
+      // mistake) — logged by hand so far; no in-app action writes it yet.
+      'Booking Removed by Admin',
     };
     final latestIsActive = <String, bool>{};
     final latestRowIndex = <String, int>{};

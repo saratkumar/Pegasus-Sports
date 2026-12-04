@@ -64,7 +64,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
 
   ({IconData icon, Color color}) _styleFor(String eventType) {
     final e = eventType.toLowerCase();
-    if (e.contains('cancelled') || e.contains('rejected')) {
+    if (e.contains('cancelled') || e.contains('rejected') || e.contains('removed')) {
       return (icon: Icons.cancel_outlined, color: AppColors.error);
     }
     if (e.contains('waitlist') || e.contains('requested') || e.contains('submitted')) {

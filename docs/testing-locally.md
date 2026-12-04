@@ -97,6 +97,28 @@ admin@test.com and add them under Users → Add User first.
 Credits are general credits: they work for any class that isn't restricted to
 specific plans.
 
+## Statistics with sample data
+
+To try the Statistics screens, load about four months of made-up bookings
+after `node tool/emulator_seed.js`:
+
+```
+node tool/emulator_seed_stats.js
+```
+
+It adds 24 sample members and around 900 past bookings across 8 time slots.
+The real `onBookingWrittenStats` function counts them, so the functions
+emulator must be running. The data includes attendance, no-shows, unmarked
+sessions, juniors, guests, one coach-cancelled session, and four members who
+stopped coming six weeks ago. It also makes Test Trainer the coach of two
+time slots, in the emulator only.
+
+- **admin@test.com:** More → Statistics
+- **trainer@test.com:** Stats tab
+
+Like the other seed script, it writes only to the emulator. To run it again,
+restart the emulators first.
+
 ## What doesn't work in test mode
 
 Cloud Functions run locally, but the parts that would touch live systems are
