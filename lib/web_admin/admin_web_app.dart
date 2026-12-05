@@ -19,6 +19,11 @@ import '../screens/admin/trainer_profiles_screen.dart';
 import '../screens/admin/transactions_screen.dart';
 import '../screens/admin/type_management_screen.dart';
 import '../screens/admin/user_management_screen.dart';
+import '../screens/trainer/trainer_history_screen.dart';
+import '../screens/trainer/trainer_home_screen.dart';
+import '../screens/trainer/trainer_requests_screen.dart';
+import '../stats/screens/admin_stats_screen.dart';
+import '../stats/screens/coach_stats_screen.dart';
 import '../utils/error_reporter.dart';
 
 class AdminWebApp extends StatelessWidget {
@@ -137,10 +142,14 @@ class _AuthGate extends StatelessWidget {
               return const _Splash();
             }
             final user = userSnap.data;
-            if (user == null || !user.isAdmin || !user.isActive) {
+            // Admins get the admin panel; trainers get their coaching
+            // screens (classes + attendance, history, requests, stats).
+            if (user == null ||
+                !(user.isAdmin || user.isTrainer) ||
+                !user.isActive) {
               return const _NotAuthorizedScreen();
             }
-            return const AdminWebShell();
+            return AdminWebShell(user: user);
           },
         );
       },
@@ -271,7 +280,8 @@ class _NotAuthorizedScreen extends StatelessWidget {
 }
 
 class AdminWebShell extends StatefulWidget {
-  const AdminWebShell({super.key});
+  final UserModel user;
+  const AdminWebShell({super.key, required this.user});
 
   @override
   State<AdminWebShell> createState() => _AdminWebShellState();
@@ -296,7 +306,25 @@ class _AdminWebShellState extends State<AdminWebShell> {
 
   static const _wideLayout = 900.0;
 
-  static final _sections = <_Section>[
+  bool get _isTrainer => !widget.user.isAdmin && widget.user.isTrainer;
+  String get _title => _isTrainer ? 'PSAS Coach' : 'PSAS Admin';
+
+  /// A trainer's menu — the same screens as their mobile tabs.
+  late final List<_Section> _trainerSections = <_Section>[
+    _Section('Coaching', 'My Classes', Icons.today_outlined,
+        () => const TrainerHomeScreen()),
+    _Section('Coaching', 'History', Icons.history,
+        () => const TrainerHistoryScreen()),
+    _Section('Coaching', 'Requests', Icons.inbox_outlined,
+        () => const TrainerRequestsScreen()),
+    _Section('Coaching', 'My Stats', Icons.insights_outlined,
+        () => CoachStatsScreen(coachName: widget.user.name)),
+  ];
+
+  late final List<_Section> _sections =
+      _isTrainer ? _trainerSections : _adminSections;
+
+  static final _adminSections = <_Section>[
     _Section('People', 'Users', Icons.people_outline,
         () => const UserManagementScreen()),
     _Section('People', 'Requests', Icons.inbox_outlined,
@@ -325,6 +353,8 @@ class _AdminWebShellState extends State<AdminWebShell> {
         () => const TypeManagementScreen()),
     _Section('Setup', 'Trainers', Icons.badge_outlined,
         () => const TrainerProfilesScreen()),
+    _Section('Records', 'Statistics', Icons.insights_outlined,
+        () => const AdminStatsScreen()),
     _Section('Records', 'Activity Log', Icons.history,
         () => const ActivityLogScreen()),
   ];
@@ -363,7 +393,7 @@ class _AdminWebShellState extends State<AdminWebShell> {
                 width: 28, height: 28, fit: BoxFit.contain),
             const SizedBox(width: 10),
             Flexible(
-              child: Text('PSAS Admin · ${_sections[_selected].label}',
+              child: Text('$_title · ${_sections[_selected].label}',
                   overflow: TextOverflow.ellipsis),
             ),
           ]),
@@ -428,15 +458,15 @@ class _AdminWebShellState extends State<AdminWebShell> {
               Image.asset('assets/images/logo.png',
                   width: 40, height: 40, fit: BoxFit.contain),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('PSAS Admin',
+                    Text(_title,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w800)),
-                    Text('Pegasus Sports & Psychology',
+                    const Text('Pegasus Sports & Psychology',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 11, color: AppColors.textMuted)),
