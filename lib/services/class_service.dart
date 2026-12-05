@@ -28,6 +28,10 @@ class ClassService {
     return ClassModel.fromFirestore(doc);
   }
 
+  /// A new, unused class document id — e.g. a group id for classes saved
+  /// together.
+  static String newId() => _col.doc().id;
+
   static Future<String> createClass(ClassModel cls) async {
     final ref = await _col.add({
       ...cls.toFirestore(),

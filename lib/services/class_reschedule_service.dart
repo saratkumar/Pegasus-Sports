@@ -63,6 +63,8 @@ class ClassRescheduleService {
       ...cls.toFirestore(),
       'day': dayNames[to.weekday - 1],
       'occurrence': 'once',
+      // A one-off session is not part of the series' set of time slots.
+      'groupId': null,
       'specificDate': _dateKey(to),
       'startTime': newStartText,
       'duration': durationText,
@@ -140,6 +142,8 @@ class ClassRescheduleService {
       ...edited.toFirestore(),
       'day': dayNames[day.weekday - 1],
       'occurrence': 'once',
+      // A one-off session is not part of the series' set of time slots.
+      'groupId': null,
       'specificDate': _dateKey(day),
       'isActive': true,
       'rescheduledFrom': {
@@ -284,6 +288,31 @@ class ClassRescheduleService {
           '${_dateKey(e.key)}: ${e.value} booked, capacity ${cls.effectiveCapacity(e.key)}',
     ];
     return (bookings: bookings.length, overCapacity: over);
+  }
+
+  /// Upcoming (today onwards) active bookings on [cls].
+  static Future<int> upcomingBookingCount(ClassModel cls) async =>
+      (await _activeBookingsFrom(cls.effectiveId, _day(DateTime.now()))).length;
+
+  /// How many upcoming bookings [rescheduleWholeClass] would actually move
+  /// (a booking whose date and time both stay the same does not move).
+  static Future<int> bookingsToMove({
+    required ClassModel cls,
+    required Set<String> newDays,
+    required TimeOfDay newStart,
+  }) async {
+    final newStartText = formatTime(newStart);
+    final weekly = _isWeekly(cls);
+    final bookings =
+        await _activeBookingsFrom(cls.effectiveId, _day(DateTime.now()));
+    var n = 0;
+    for (final b in bookings) {
+      final oldDate = _day((b.data()['bookingDate'] as Timestamp).toDate());
+      final newDate = weekly ? nextOnDays(oldDate, newDays) : oldDate;
+      final oldTime = b.data()['bookingTime']?.toString() ?? '';
+      if (newDate != oldDate || oldTime != newStartText) n++;
+    }
+    return n;
   }
 
   /// Bookings currently on [cls]'s session on [date] — for the dialog.

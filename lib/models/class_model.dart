@@ -28,6 +28,9 @@ class ClassModel {
   // unrestricted (any plan or the admin-granted credit pool works, the
   // default for every class unless an admin explicitly restricts it).
   final List<String> allowedPlanNames;
+  // Classes saved together from one form (each time slot is its own class)
+  // share this id, so editing any of them opens the whole set.
+  final String? groupId;
 
   ClassModel({
     this.id,
@@ -49,6 +52,7 @@ class ClassModel {
     this.cancelledDates = const [],
     this.sessionSlotOverrides = const {},
     this.allowedPlanNames = const [],
+    this.groupId,
   });
 
   String get effectiveId => id ?? '${day}_${mode}_$startTime';
@@ -141,6 +145,7 @@ class ClassModel {
       cancelledDates: cancelledDates,
       sessionSlotOverrides: sessionSlotOverrides,
       allowedPlanNames: allowedPlanNames,
+      groupId: data['groupId'] as String?,
     );
   }
 
@@ -161,6 +166,7 @@ class ClassModel {
         'occurrence': occurrence,
         if (specificDate != null) 'specificDate': specificDate,
         'allowedPlanNames': allowedPlanNames,
+        if (groupId != null) 'groupId': groupId,
         // cancelledDates and sessionSlotOverrides are managed via targeted
         // Firestore arrayUnion / field updates — never overwrite them here
         'updatedAt': FieldValue.serverTimestamp(),
