@@ -365,6 +365,27 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ── Participation stats — written only by the onBookingWrittenStats
+    // Cloud Function (functions/stats.js). Session totals are counts only,
+    // so any staff member may read them; per-member totals are visible to
+    // that member and to admins.
+    match /statsSessions/{docId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+    match /statsUserMonths/{docId} {
+      allow read: if isAdmin() ||
+        (isMember() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+    match /statsUsers/{uid} {
+      allow read: if isAdmin() || (isMember() && request.auth.uid == uid);
+      allow write: if false;
+    }
+    match /statsEvents/{docId} {
+      allow read, write: if false;
+    }
+
     match /qrPaymentRequests/{docId} {
       allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
       allow create: if isAdultMember() &&

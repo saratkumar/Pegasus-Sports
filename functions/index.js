@@ -22,6 +22,10 @@ exports.dailyMembershipRollover = dailyMembershipRollover;
 exports.dailyRenewalReminders = dailyRenewalReminders;
 exports.sendRenewalReminderNow = sendRenewalReminderNow;
 
+// Participation stats — running totals kept on every booking write, since
+// bookings themselves are deleted on cancel and by the Cleanup tool.
+exports.onBookingWrittenStats = require("./stats").onBookingWrittenStats;
+
 // True when running in the local Firebase emulator (docs/testing-locally.md).
 // Anything that would reach live Stripe or the live Google Sheet is switched
 // off there; Firestore/Auth are the emulator's own copies.

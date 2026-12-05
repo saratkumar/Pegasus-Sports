@@ -12,6 +12,7 @@ import '../screens/trainer/trainer_home_screen.dart';
 import '../screens/trainer/trainer_history_screen.dart';
 import '../screens/trainer/trainer_requests_screen.dart';
 import '../screens/admin/admin_home_screen.dart';
+import '../stats/screens/coach_stats_screen.dart';
 import '../screens/admin/admin_requests_screen.dart';
 import '../screens/admin/class_roster_screen.dart';
 import '../screens/admin/user_management_screen.dart';
@@ -93,10 +94,11 @@ class _BottomNavState extends State<BottomNav> {
           AdminHomeScreen(userModel: widget.userModel),
         ];
       case 'trainer':
-        return const [
-          TrainerHomeScreen(),
-          TrainerHistoryScreen(),
-          TrainerRequestsScreen(),
+        return [
+          const TrainerHomeScreen(),
+          const TrainerHistoryScreen(),
+          const TrainerRequestsScreen(),
+          CoachStatsScreen(coachName: widget.userModel?.name ?? ''),
         ];
       case 'junior':
         // A child's own login: book themselves, see their bookings and
@@ -168,6 +170,11 @@ class _BottomNavState extends State<BottomNav> {
             icon: Icon(Icons.inbox_outlined, color: Color(0xFF666666)),
             selectedIcon: Icon(Icons.inbox, color: AppColors.primary),
             label: 'Requests',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.insights_outlined, color: Color(0xFF666666)),
+            selectedIcon: Icon(Icons.insights, color: AppColors.primary),
+            label: 'Stats',
           ),
         ];
       case 'junior':
