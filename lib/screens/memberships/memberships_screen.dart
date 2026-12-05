@@ -215,7 +215,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
         grossAmount = payment.grossAmount;
         // Payment confirmed server-side (verifies with Stripe before
         // activating) — replaces trusting the client's own Firestore write.
-        await PaymentService.confirmMembershipPayment(
+        final alreadyRecorded = await PaymentService.confirmMembershipPayment(
           paymentIntentId: paymentRef,
           planName: plan.name,
           credits: plan.credits,
@@ -225,6 +225,16 @@ class _MembershipScreenState extends State<MembershipScreen> {
         // tracking only, not a security boundary like free redemption is.
         if (coupon?.id != null) {
           await CouponService.redeem(coupon!.id!);
+        }
+        // The server's safety net already recorded this payment (the app
+        // took too long to confirm it). It also queued the transaction for
+        // the admin to send the invoice, so don't record or email it twice.
+        if (alreadyRecorded) {
+          if (context.mounted) {
+            AppToast.success(context,
+                '$invoicePlanName activated! +${plan.credits} credits added — your invoice will be emailed to you');
+          }
+          return;
         }
       } else {
         // Coupon covers the full price — no charge to process. Coupon

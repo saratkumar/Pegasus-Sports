@@ -164,11 +164,30 @@ class PaymentService {
     // way to ever recover or report it. Any timeout here is strictly safer
     // than none for that case.
     // Throws StripeException with code Canceled if user dismisses.
-    await Stripe.instance.presentPaymentSheet().timeout(
-        const Duration(minutes: 3),
-        onTimeout: () => throw TimeoutException(
-            'presentPaymentSheet did not complete within 3 minutes — the '
-            'Stripe sheet may never have rendered'));
+    //
+    // 15 minutes, not 3: a real payment can take longer (typing card
+    // details, a bank approving it). On 5 Dec 2026 a customer was charged
+    // 3m45s in, after a 3-minute limit had already given up, so the app
+    // never recorded the purchase. And whenever the sheet ends unclearly
+    // (timeout, or an error other than cancelling), Stripe is asked whether
+    // the payment actually went through before treating it as failed.
+    // (Server-side, reconcileStripePayments records any payment the app
+    // still misses.)
+    try {
+      await Stripe.instance.presentPaymentSheet().timeout(
+          const Duration(minutes: 15),
+          onTimeout: () => throw TimeoutException(
+              'presentPaymentSheet did not complete within 15 minutes — the '
+              'Stripe sheet may never have rendered'));
+    } catch (e) {
+      final cancelled =
+          e is StripeException && e.error.code == FailureCode.Canceled;
+      if (cancelled || !await _paymentSucceeded(paymentIntentId)) {
+        crashLog('processPayment: sheet ended without a confirmed payment ($e)');
+        rethrow;
+      }
+      crashLog('processPayment: sheet ended unclearly but Stripe says paid');
+    }
     crashLog('processPayment: payment sheet completed');
 
     return (
@@ -255,20 +274,39 @@ class PaymentService {
     });
   }
 
+  /// Whether Stripe says [paymentIntentId] succeeded. False if it can't be
+  /// checked — the caller then reports the original error as before.
+  static Future<bool> _paymentSucceeded(String paymentIntentId) async {
+    try {
+      final r = await _functions
+          .httpsCallable('getPaymentStatus')
+          .call({'paymentIntentId': paymentIntentId}).timeout(
+              const Duration(seconds: 20));
+      return (r.data as Map)['status'] == 'succeeded';
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Verifies the payment succeeded server-side and activates the
   /// membership — replaces trusting the client's own Firestore write.
-  static Future<void> confirmMembershipPayment({
+  /// Returns true if it was already recorded by the server's safety net
+  /// (reconcileStripePayments): the invoice is then sent from the admin
+  /// Transactions screen, so the app must not send another one.
+  static Future<bool> confirmMembershipPayment({
     required String paymentIntentId,
     required String planName,
     required int credits,
     required int validityDays,
   }) async {
-    await _functions.httpsCallable('confirmMembershipPayment').call({
+    final r = await _functions.httpsCallable('confirmMembershipPayment').call({
       'paymentIntentId': paymentIntentId,
       'planName': planName,
       'credits': credits,
       'validityDays': validityDays,
     });
+    final data = r.data;
+    return data is Map && data['alreadyRecorded'] == true;
   }
 
   /// Validates and redeems a 100%-off coupon server-side, then activates

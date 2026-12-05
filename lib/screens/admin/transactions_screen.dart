@@ -84,6 +84,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         displayPaymentRef: data['clientPaymentRef']?.toString(),
         couponCode: data['couponCode']?.toString(),
         originalAmount: (data['originalAmount'] as num?)?.toDouble(),
+        // The card fee the customer paid on top — without it the invoice
+        // showed only the plan price (e.g. S$480 instead of S$497.42).
+        feeAmount: (data['feeAmount'] as num?)?.toDouble(),
         validityDays: (data['validityDays'] as num?)?.toInt(),
         recordToSheet: !alreadySheetRecorded,
         sendEmail: !alreadyEmailSent,
@@ -361,6 +364,8 @@ class _StuckTransactionCardState extends State<_StuckTransactionCard> {
     final name = (data['clientName'] ?? '—').toString();
     final plan = (data['planName'] ?? '—').toString();
     final amount = (data['amount'] as num? ?? 0).toDouble();
+    // Card payments: the customer paid the plan price plus the card fee.
+    final fee = (data['feeAmount'] as num?)?.toDouble() ?? 0;
     final currency = (data['currency'] ?? 'SGD').toString();
     final error = data['invoiceEmailError']?.toString();
     final sheetRecorded = data['sheetRecorded'] == true;
@@ -381,7 +386,8 @@ class _StuckTransactionCardState extends State<_StuckTransactionCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('$name · $plan · $currency ${amount.toStringAsFixed(2)}',
+                Text('$name · $plan · $currency ${(amount + fee).toStringAsFixed(2)}'
+                    '${fee > 0 ? ' (${amount.toStringAsFixed(2)} + ${fee.toStringAsFixed(2)} card fee)' : ''}',
                     style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,

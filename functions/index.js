@@ -1,6 +1,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { setGlobalOptions } = require("firebase-functions/v2");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const admin = require("firebase-admin");
 const { Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { buildInvitationEmail } = require("./emailTemplates");
@@ -415,10 +416,73 @@ function buildQueuedOrActiveMembership(db, existingMemberships, { planName, cred
   };
 }
 
+// ── Recording a paid membership ─────────────────────────────────────────────
+// One place that turns a succeeded Stripe PaymentIntent into a membership:
+// used by confirmMembershipPayment (the app, right after paying) and by
+// reconcileStripePayments (the safety net for payments the app never
+// confirmed — e.g. it timed out or was closed mid-payment). The payment
+// record's id IS the PaymentIntent id, so whichever runs first records it
+// and the other finds it already there — a payment can never apply twice.
+async function paymentAlreadyRecorded(db, paymentIntentId) {
+  const byId = await db.collection("payments").doc(paymentIntentId).get();
+  if (byId.exists) return true;
+  // Records made before the id convention used random ids.
+  const legacy = await db.collection("payments")
+    .where("paymentIntentId", "==", paymentIntentId).limit(1).get();
+  return !legacy.empty;
+}
+
+/** Returns true if it recorded the payment, false if it already was. */
+async function fulfillMembershipPayment(db, { uid, paymentIntent, planName, credits, validityDays, recordedBy }) {
+  if (await paymentAlreadyRecorded(db, paymentIntent.id)) return false;
+  const meta = paymentIntent.metadata || {};
+  // A junior package goes onto the child it was bought for (validated when
+  // the PaymentIntent was created).
+  const dependentId = meta.dependentId || null;
+  const userRef = walletRef(db, uid, dependentId);
+  const paymentRef = db.collection("payments").doc(paymentIntent.id);
+
+  // Transactional (not a bare batch) since queueing vs. immediate
+  // activation depends on reading the current membership chain.
+  return db.runTransaction(async (tx) => {
+    const [userSnap, paySnap] = await Promise.all([tx.get(userRef), tx.get(paymentRef)]);
+    if (paySnap.exists) return false;
+    if (!userSnap.exists) {
+      throw new HttpsError("failed-precondition", "Account or child profile not found.");
+    }
+    const existing = userSnap.data()?.memberships || [];
+    const membership = buildQueuedOrActiveMembership(db, existing, { planName, credits, validityDays });
+
+    tx.update(userRef, { memberships: FieldValue.arrayUnion(membership) });
+    // netAmount/feeAmount/cardRegion/cardBrand/dependentId were set
+    // server-side in createPaymentIntent, so the verified PaymentIntent's
+    // metadata is trusted — not client-supplied.
+    tx.create(paymentRef, {
+      userId: uid,
+      ...(dependentId && { dependentId }),
+      paymentIntentId: paymentIntent.id,
+      planName,
+      amount: paymentIntent.amount / 100,
+      currency: paymentIntent.currency,
+      credits,
+      status: "succeeded",
+      createdAt: Timestamp.now(),
+      recordedBy,
+      ...(meta.netAmount != null && { netAmount: Number(meta.netAmount) }),
+      ...(meta.feeAmount != null && { feeAmount: Number(meta.feeAmount) }),
+      ...(meta.cardRegion != null && { cardRegion: meta.cardRegion }),
+      ...(meta.cardBrand != null && { cardBrand: meta.cardBrand }),
+    });
+    return true;
+  });
+}
+
 // ── confirmMembershipPayment ──────────────────────────────────────────────────
 // Called after Stripe confirms the payment client-side.
 // Verifies the PaymentIntent with Stripe (prevents forged requests),
-// then activates the membership in Firestore.
+// then activates the membership in Firestore. If the safety net already
+// recorded it, returns alreadyRecorded (the invoice is then handled from
+// the admin Transactions screen, so the app must not send a second one).
 exports.confirmMembershipPayment = onCall({ secrets: ["STRIPE_SECRET_KEY"] }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Must be signed in.");
@@ -430,10 +494,8 @@ exports.confirmMembershipPayment = onCall({ secrets: ["STRIPE_SECRET_KEY"] }, as
     throw new HttpsError("invalid-argument", "Missing required fields.");
   }
 
-  const stripe = getStripe();
-
   // Verify with Stripe — never trust the client alone
-  const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+  const paymentIntent = await getStripe().paymentIntents.retrieve(paymentIntentId);
 
   if (paymentIntent.status !== "succeeded") {
     throw new HttpsError(
@@ -442,64 +504,153 @@ exports.confirmMembershipPayment = onCall({ secrets: ["STRIPE_SECRET_KEY"] }, as
     );
   }
 
-  // Guard against replaying the same PaymentIntent
-  const paymentsRef = admin.firestore().collection("payments");
-  const existing = await paymentsRef
-    .where("paymentIntentId", "==", paymentIntentId)
-    .limit(1)
-    .get();
-
-  if (!existing.empty) {
-    throw new HttpsError("already-exists", "This payment has already been processed.");
-  }
-
   const uid = request.auth.uid;
-  const db = admin.firestore();
-  // netAmount/feeAmount/cardRegion/cardBrand/dependentId were set
-  // server-side in createPaymentIntent, so reading them back off the
-  // verified PaymentIntent's metadata is trusted — not client-supplied here.
   const meta = paymentIntent.metadata || {};
   if (meta.userId && meta.userId !== uid) {
     throw new HttpsError("permission-denied", "This payment belongs to another account.");
   }
-  // A junior package goes onto the child it was bought for (validated when
-  // the PaymentIntent was created).
-  const dependentId = meta.dependentId || null;
-  const userRef = walletRef(db, uid, dependentId);
 
-  // Transactional (not a bare batch) since queueing vs. immediate
-  // activation depends on reading the current membership chain.
-  await db.runTransaction(async (tx) => {
-    const userSnap = await tx.get(userRef);
-    if (!userSnap.exists) {
-      throw new HttpsError("failed-precondition", "Account or child profile not found.");
-    }
-    const existing = userSnap.data()?.memberships || [];
-    const membership = buildQueuedOrActiveMembership(db, existing, { planName, credits, validityDays });
-
-    tx.update(userRef, {
-      memberships: FieldValue.arrayUnion(membership),
-    });
-
-    tx.set(paymentsRef.doc(), {
-      userId: uid,
-      ...(dependentId && { dependentId }),
-      paymentIntentId,
-      planName,
-      amount: paymentIntent.amount / 100,
-      currency: paymentIntent.currency,
-      credits,
-      status: "succeeded",
-      createdAt: Timestamp.now(),
-      ...(meta.netAmount != null && { netAmount: Number(meta.netAmount) }),
-      ...(meta.feeAmount != null && { feeAmount: Number(meta.feeAmount) }),
-      ...(meta.cardRegion != null && { cardRegion: meta.cardRegion }),
-      ...(meta.cardBrand != null && { cardBrand: meta.cardBrand }),
-    });
+  const recorded = await fulfillMembershipPayment(admin.firestore(), {
+    uid, paymentIntent, planName, credits, validityDays, recordedBy: "app",
   });
-
-  return { success: true };
+  return { success: true, alreadyRecorded: !recorded };
 });
+
+// ── getPaymentStatus ────────────────────────────────────────────────────────
+// The app asks this when the Stripe sheet ends unclearly (timed out, or an
+// error after the card may already have been charged): if Stripe says the
+// payment succeeded, the purchase carries on instead of showing a failure.
+exports.getPaymentStatus = onCall({ secrets: ["STRIPE_SECRET_KEY"] }, async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Must be signed in.");
+  }
+  const { paymentIntentId } = request.data || {};
+  if (!paymentIntentId) {
+    throw new HttpsError("invalid-argument", "paymentIntentId is required.");
+  }
+  const pi = await getStripe().paymentIntents.retrieve(paymentIntentId);
+  if (pi.metadata?.userId !== request.auth.uid) {
+    throw new HttpsError("permission-denied", "Not your payment.");
+  }
+  return { status: pi.status };
+});
+
+// ── reconcileStripePayments ─────────────────────────────────────────────────
+// Safety net: every 10 minutes, finds card payments that succeeded in Stripe
+// but were never recorded (the app timed out, crashed, lost signal or was
+// closed after the card was charged), and records them the same way. A
+// payment gets 10 minutes after the charge for the app to confirm it first.
+// The customer's invoice is left in the admin Transactions screen under
+// "Needs attention" (Retry sends it and records it in the Sheet), and the
+// admin is emailed.
+const ADMIN_EMAIL = "admin.psas@gmail.com";
+
+function invoiceNumberFor(paymentIntentId, date = new Date()) {
+  // Mirrors InvoiceService.generateInvoiceNumber (date in Singapore time).
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Singapore", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(date).replace(/-/g, "");
+  const ref = paymentIntentId.replace(/[^A-Za-z0-9]/g, "");
+  const suffix = (ref.length >= 8 ? ref.slice(-8) : ref.padStart(8, "0")).toUpperCase();
+  return `PSAS-${ymd}-${suffix}`;
+}
+
+exports.reconcileStripePayments = onSchedule(
+  { schedule: "every 10 minutes", timeZone: "Asia/Singapore", secrets: ["STRIPE_SECRET_KEY"] },
+  async () => {
+    if (IS_EMULATOR) return;
+    const db = admin.firestore();
+    const stripe = getStripe();
+    const now = Date.now();
+    const since = Math.floor(now / 1000) - 3 * 86400;
+
+    for await (const pi of stripe.paymentIntents.list({
+      created: { gte: since }, limit: 100, expand: ["data.latest_charge"],
+    })) {
+      const meta = pi.metadata || {};
+      if (pi.status !== "succeeded" || !meta.userId || !meta.planName) continue;
+      const chargedAt = (pi.latest_charge?.created || pi.created) * 1000;
+      if (now - chargedAt < 10 * 60 * 1000) continue; // give the app its turn
+      if (await paymentAlreadyRecorded(db, pi.id)) continue;
+
+      try {
+        const planSnap = await db.collection("membershipPlans")
+          .where("name", "==", meta.planName).limit(1).get();
+        if (planSnap.empty) throw new Error(`No plan named "${meta.planName}"`);
+        const plan = planSnap.docs[0].data();
+        const credits = Number(plan.credits) || 0;
+        const validityDays = Number(plan.validityDays) || 0;
+
+        const recorded = await fulfillMembershipPayment(db, {
+          uid: meta.userId, paymentIntent: pi, planName: meta.planName,
+          credits, validityDays, recordedBy: "reconcile",
+        });
+        if (!recorded) continue;
+
+        const userSnap = await db.collection("users").doc(meta.userId).get();
+        const user = userSnap.data() || {};
+        let dependentName = null;
+        if (meta.dependentId) {
+          const dep = await db.collection("users").doc(meta.userId)
+            .collection("dependents").doc(meta.dependentId).get();
+          dependentName = dep.data()?.name || null;
+        }
+        const invoiceNumber = invoiceNumberFor(pi.id);
+        await db.collection("transactions").doc(pi.id).set({
+          invoiceNumber,
+          paymentIntentId: pi.id,
+          clientUid: meta.userId,
+          clientName: user.name || "Member",
+          clientEmail: user.email || "",
+          planName: meta.planName,
+          ...(meta.dependentId && { dependentId: meta.dependentId }),
+          ...(dependentName && { dependentName }),
+          credits,
+          amount: meta.netAmount != null ? Number(meta.netAmount) : pi.amount / 100,
+          currency: "SGD",
+          validityDays,
+          ...(meta.feeAmount != null && { feeAmount: Number(meta.feeAmount) }),
+          grossAmount: pi.amount / 100,
+          ...(meta.cardRegion != null && { cardRegion: meta.cardRegion }),
+          ...(meta.cardBrand != null && { cardBrand: meta.cardBrand }),
+          createdAt: Timestamp.now(),
+          sheetRecorded: false,
+          invoiceEmailSent: false,
+          invoiceEmailError: "Recorded automatically — the app did not confirm this payment. Press Retry to send the invoice.",
+        });
+        await stripe.paymentIntents.update(pi.id, { description: invoiceNumber }).catch(() => {});
+
+        const who = `${user.name || "A member"}${dependentName ? ` (for ${dependentName})` : ""}`;
+        await db.collection("mail").add({
+          to: [ADMIN_EMAIL],
+          message: {
+            subject: `Payment recovered: ${who} — ${meta.planName}`,
+            html: `<p>A card payment succeeded in Stripe but the app did not record it, so it has now been recorded automatically.</p>
+<p><b>${who}</b> · ${meta.planName} · ${credits} credits · S$${(pi.amount / 100).toFixed(2)}<br>
+Invoice ${invoiceNumber} · Stripe ${pi.id}</p>
+<p>The package is active. To send the customer their invoice, open <b>Transactions → Needs attention</b> in the admin app and press <b>Retry</b>.</p>`,
+          },
+        });
+        console.log(`reconcile: recorded ${pi.id} for ${meta.userId} (${meta.planName})`);
+      } catch (e) {
+        console.error(`reconcile: could not record ${pi.id}:`, e);
+        // Alert once per payment, not every 10 minutes.
+        const alertRef = db.collection("paymentAlerts").doc(pi.id);
+        const created = await alertRef.create({ error: String(e?.message || e), at: Timestamp.now() })
+          .then(() => true, () => false);
+        if (created) {
+          await db.collection("mail").add({
+            to: [ADMIN_EMAIL],
+            message: {
+              subject: `Payment needs attention: ${pi.id}`,
+              html: `<p>A card payment of S$${(pi.amount / 100).toFixed(2)} (${meta.planName}) succeeded in Stripe but could not be recorded automatically: ${String(e?.message || e)}</p>`,
+            },
+          });
+        }
+      }
+    }
+  }
+);
 
 // ── updatePaymentDescription ────────────────────────────────────────────────
 // Overwrites a PaymentIntent's description (set to the plan name at creation,
